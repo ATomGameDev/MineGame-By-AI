@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>КубоМир — Mine 1.0</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#4a9e40">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #7ec0ee; font-family: 'Press Start 2P', 'Courier New', monospace; touch-action: none; }
+  * { image-rendering: pixelated; image-rendering: -moz-crisp-edges; image-rendering: crisp-edges; }
+
+  #crosshair {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 20px; height: 20px; pointer-events: none; z-index: 10;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ''; position: absolute; background: rgba(255,255,255,0.95);
+    box-shadow: 0 0 2px rgba(0,0,0,0.9);
+  }
+  #crosshair::before { width: 2px; height: 16px; left: 9px; top: 2px; }
+  #crosshair::after { width: 16px; height: 2px; top: 9px; left: 2px; }
+
+  /* ---- Bedrock-style hotbar ---- */
+  #hudWrap {
+    position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+    z-index: 18; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  }
+  #hud {
+    display: flex; gap: 3px; padding: 4px; border-radius: 3px;
+    background: rgba(30,30,35,0.55); border: 2px solid rgba(0,0,0,0.5);
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,0.08);
+  }
+  .slot {
+    position: relative; width: 40px; height: 40px;
+    background: linear-gradient(135deg, #8c8c8c 0%, #565656 100%);
+    border-top: 2px solid #d8d8d8; border-left: 2px solid #d8d8d8;
+    border-bottom: 2px solid #2b2b2b; border-right: 2px solid #2b2b2b;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .slot.active {
+    border-top: 2px solid #fff; border-left: 2px solid #fff;
+    border-bottom: 2px solid #d9d9d9; border-right: 2px solid #d9d9d9;
+    box-shadow: 0 0 0 2px #ffffff, 0 0 10px rgba(255,255,255,0.8);
+  }
+  .swatch {
+    width: 28px; height: 28px; background-size: cover;
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,0.3);
+  }
+  .slotNum {
+    position: absolute; top: 1px; left: 2px; font-size: 7px; color: #fff;
+    text-shadow: 1px 1px 0 #000; font-family: 'Press Start 2P', monospace;
+  }
+
+  #info {
+    color: #fff; background: rgba(20,20,20,0.55); border: 1px solid rgba(255,255,255,0.15);
+    padding: 5px 9px; border-radius: 3px; font-size: 8px; line-height: 1.8; z-index: 10;
+    white-space: nowrap;
+  }
+
+  /* Joystick */
+  #joyZone { position: fixed; left: 0; bottom: 0; width: 45%; height: 45%; z-index: 15; }
+  #joyBase {
+    position: fixed; width: 100px; height: 100px; border-radius: 50%;
+    background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.5);
+    display: none; z-index: 16; pointer-events: none;
+  }
+  #joyStick {
+    position: fixed; width: 46px; height: 46px; border-radius: 50%;
+    background: rgba(255,255,255,0.6); border: 2px solid rgba(255,255,255,0.8);
+    display: none; z-index: 17; pointer-events: none;
+  }
+
+  /* Look zone (right side, drag to look) */
+  #lookZone { position: fixed; right: 0; bottom: 0; width: 55%; height: 100%; z-index: 12; }
+
+  /* Action buttons: Bedrock-style beveled circles */
+  #actions { position: fixed; right: 16px; bottom: 100px; display: flex; flex-direction: column; gap: 14px; z-index: 20; }
+  .actBtn {
+    width: 62px; height: 62px; border-radius: 50%; user-select: none;
+    display: flex; align-items: center; justify-content: center; font-size: 24px;
+    border-top: 3px solid rgba(255,255,255,0.5); border-left: 3px solid rgba(255,255,255,0.5);
+    border-bottom: 3px solid rgba(0,0,0,0.5); border-right: 3px solid rgba(0,0,0,0.5);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+  }
+  #breakBtn { background: radial-gradient(circle at 35% 30%, #e05a5a, #a02020); }
+  #placeBtn { background: radial-gradient(circle at 35% 30%, #5ad06a, #1f8a34); }
+
+  #jumpBtn {
+    position: fixed; right: 16px; bottom: 16px; width: 70px; height: 70px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #888, #444);
+    border-top: 3px solid rgba(255,255,255,0.5); border-left: 3px solid rgba(255,255,255,0.5);
+    border-bottom: 3px solid rgba(0,0,0,0.5); border-right: 3px solid rgba(0,0,0,0.5);
+    color: #fff; font-size: 9px; display: flex; align-items: center; justify-content: center;
+    z-index: 20; user-select: none; box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+  }
+
+  #blocker, #pauseMenu {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; color: #fff;
+    text-align: center; padding: 24px; background-color: rgba(18,12,7,0.6);
+    background-repeat: repeat; background-size: 64px 64px; background-blend-mode: multiply;
+  }
+  #blocker { z-index: 30; }
+  #pauseMenu { z-index: 32; }
+  #versionTag { position: absolute; top: 10px; left: 14px; font-size: 8px; color: #ccc; opacity: 0.85; }
+  #titleWrap { position: relative; margin-bottom: 34px; }
+  #blocker h1, #pauseMenu h1 {
+    font-size: 30px; margin: 0; color: #b9b9b9; letter-spacing: 2px;
+    text-shadow: 3px 3px 0 #4a4a4a, 6px 6px 0 #232323, -1px -1px 0 #e8e8e8;
+  }
+  #pauseMenu h1 { font-size: 22px; margin-bottom: 28px; }
+  #tagline {
+    position: absolute; bottom: -10px; right: -14px; color: #ffe94d; font-size: 9px;
+    transform: rotate(-9deg); text-shadow: 2px 2px 0 #6b5400;
+  }
+  #menuButtons, #pauseButtons { display: flex; flex-direction: column; gap: 7px; width: min(78vw, 300px); }
+  .menuBtn {
+    padding: 13px 10px; font-size: 11px; color: #fff; cursor: pointer;
+    font-family: 'Press Start 2P', monospace;
+    background: linear-gradient(180deg, #8c8c8c 0%, #6b6b6b 100%);
+    border-top: 2px solid #d8d8d8; border-left: 2px solid #d8d8d8;
+    border-bottom: 2px solid #2b2b2b; border-right: 2px solid #2b2b2b;
+    text-shadow: 1px 1px 0 rgba(0,0,0,0.5);
+  }
+  .menuBtn:active {
+    border-top: 2px solid #2b2b2b; border-left: 2px solid #2b2b2b;
+    border-bottom: 2px solid #d8d8d8; border-right: 2px solid #d8d8d8;
+  }
+  .menuBtn.primary {
+    background: linear-gradient(180deg, #6bcf5f 0%, #4a9e40 100%);
+    border-top-color: #a4f09a; border-left-color: #a4f09a;
+    border-bottom-color: #2e6b28; border-right-color: #2e6b28;
+  }
+  .menuBtn.danger {
+    background: linear-gradient(180deg, #d66a5a 0%, #a03828 100%);
+    border-top-color: #f0a49a; border-left-color: #f0a49a;
+    border-bottom-color: #6b2018; border-right-color: #6b2018;
+  }
+  .menuBtn.disabled { opacity: 0.5; pointer-events: none; }
+  #controlsHint { font-size: 8px; opacity: 0.85; line-height: 2.2; margin-top: 20px; max-width: 280px; }
+  #footerTag { position: absolute; bottom: 10px; right: 14px; font-size: 7px; color: #ddd; opacity: 0.75; }
+  #blocker.hidden, #pauseMenu.hidden { display: none; }
+
+  #pauseBtn {
+    position: fixed; top: 12px; left: 12px; width: 40px; height: 40px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #8c8c8c, #4a4a4a);
+    border-top: 3px solid rgba(255,255,255,0.5); border-left: 3px solid rgba(255,255,255,0.5);
+    border-bottom: 3px solid rgba(0,0,0,0.5); border-right: 3px solid rgba(0,0,0,0.5);
+    color: #fff; font-size: 15px; display: flex; align-items: center; justify-content: center;
+    z-index: 25; user-select: none; box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+  }
+
+  #viewBtn {
+    position: fixed; top: 12px; right: 12px; width: 40px; height: 40px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #6ba7d6, #2f5f8a);
+    border-top: 3px solid rgba(255,255,255,0.5); border-left: 3px solid rgba(255,255,255,0.5);
+    border-bottom: 3px solid rgba(0,0,0,0.5); border-right: 3px solid rgba(0,0,0,0.5);
+    color: #fff; font-size: 16px; display: flex; align-items: center; justify-content: center;
+    z-index: 25; user-select: none; box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+  }
+</style>
+</head>
+<body>
+
+<div id="blocker">
+  <div id="versionTag">КубоМир Mine 1.0</div>
+  <div id="titleWrap">
+    <h1>⛏ КУБОМИР</h1>
+    <div id="tagline">теперь с чанками!</div>
+  </div>
+  <div id="menuButtons">
+    <button id="startBtn" class="menuBtn primary">Играть</button>
+    <button class="menuBtn disabled">Настройки…</button>
+    <button class="menuBtn disabled">Об игре</button>
+  </div>
+  <p id="controlsHint">
+    Слева — джойстик для движения<br>
+    Справа — проведи пальцем, чтобы осмотреться<br>
+    🔴 — сломать блок&nbsp;&nbsp;🟢 — поставить блок<br>
+    Внизу справа — прыжок
+  </p>
+  <div id="footerTag">Сделано с любовью · не Mojang</div>
+</div>
+
+<div id="pauseBtn">⏸</div>
+<div id="pauseMenu" class="hidden">
+  <h1>⏸ ПАУЗА</h1>
+  <div id="pauseButtons">
+    <button id="resumeBtn" class="menuBtn primary">Продолжить</button>
+    <button class="menuBtn disabled">Настройки…</button>
+    <button id="exitBtn" class="menuBtn danger">Выйти в меню</button>
+  </div>
+</div>
+
+<div id="crosshair"></div>
+<div id="hudWrap">
+  <div id="hud"></div>
+  <div id="info">Поставлено: <span id="placed">0</span> · Сломано: <span id="broken">0</span></div>
+</div>
+
+<div id="joyZone"></div>
+<div id="joyBase"></div>
+<div id="joyStick"></div>
+<div id="lookZone"></div>
+
+<div id="actions">
+  <div class="actBtn" id="breakBtn">🔴</div>
+  <div class="actBtn" id="placeBtn">🟢</div>
+</div>
+<div id="jumpBtn">ПРЫГ</div>
+<div id="viewBtn">📷</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ---------- Setup ----------
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x7ec0ee);
+scene.fog = new THREE.Fog(0x7ec0ee, 14, 34);
+
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.BasicShadowMap; // hard, pixelated edges — no soft PCF blur, like Minecraft
+document.body.appendChild(renderer.domElement);
+
+const hemi = new THREE.HemisphereLight(0xffffff, 0x444422, 1.0);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+sun.position.set(50, 80, 30);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -60; sun.shadow.camera.right = 60;
+sun.shadow.camera.top = 60; sun.shadow.camera.bottom = -60;
+sun.shadow.bias = -0.0015;
+scene.add(sun);
+const moonLight = new THREE.DirectionalLight(0x8fa8ff, 0.0);
+scene.add(moonLight);
+
+// ---------- Visible sun & moon discs ----------
+function makeGlowTexture(inner, mid, outer) {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createRadialGradient(size/2, size/2, 0, size/2, size/2, size/2);
+  grad.addColorStop(0, inner);
+  grad.addColorStop(0.45, mid);
+  grad.addColorStop(1, outer);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(c);
+}
+const sunMat = new THREE.SpriteMaterial({
+  map: makeGlowTexture('#fffef0', 'rgba(255,232,150,0.85)', 'rgba(255,200,90,0)'),
+  transparent: true, depthWrite: false, fog: false
+});
+const sunSprite = new THREE.Sprite(sunMat);
+sunSprite.scale.set(46, 46, 1);
+scene.add(sunSprite);
+
+const moonMat = new THREE.SpriteMaterial({
+  map: makeGlowTexture('#f5f7ff', 'rgba(200,210,240,0.75)', 'rgba(160,175,220,0)'),
+  transparent: true, depthWrite: false, fog: false
+});
+const moonSprite = new THREE.Sprite(moonMat);
+moonSprite.scale.set(32, 32, 1);
+scene.add(moonSprite);
+
+// ---------- Day / night cycle ----------
+const DAY_LENGTH = 240; // seconds for one full day-night cycle
+let dayTime = 0.28;     // 0 = midnight, 0.25 = sunrise, 0.5 = noon, 0.75 = sunset
+const clock = new THREE.Clock();
+
+const SKY_NIGHT  = new THREE.Color(0x0b1030);
+const SKY_DAWN   = new THREE.Color(0xffa15c);
+const SKY_DAY    = new THREE.Color(0x7ec0ee);
+const tmpSky = new THREE.Color();
+const SKY_RADIUS = 260;
+const sunDirTmp = new THREE.Vector3();
+const moonDirTmp = new THREE.Vector3();
+
+function updateDayNight(delta) {
+  dayTime = (dayTime + delta / DAY_LENGTH) % 1;
+  const angle = dayTime * Math.PI * 2;
+  const sunHeight = Math.sin(angle); // -1 at midnight, +1 at noon
+
+  sun.position.set(Math.cos(angle) * 80, sunHeight * 80 + 5, 40);
+  moonLight.position.set(-Math.cos(angle) * 80, -sunHeight * 80 + 5, -40);
+
+  sunDirTmp.set(Math.cos(angle), sunHeight, 0.5).normalize();
+  moonDirTmp.set(-Math.cos(angle), -sunHeight, -0.5).normalize();
+  sunSprite.position.copy(camera.position).addScaledVector(sunDirTmp, SKY_RADIUS);
+  moonSprite.position.copy(camera.position).addScaledVector(moonDirTmp, SKY_RADIUS);
+  sunMat.opacity = THREE.MathUtils.clamp(sunHeight * 4 + 0.15, 0, 1);
+  moonMat.opacity = THREE.MathUtils.clamp(-sunHeight * 4 + 0.15, 0, 1);
+
+  const dayFactor = Math.max(0, sunHeight);       // 0 at night, 1 at noon
+  const twilight = Math.max(0, 1 - Math.abs(sunHeight) * 3); // spikes near horizon crossings
+
+  sun.intensity = dayFactor * 0.9;
+  moonLight.intensity = Math.max(0, -sunHeight) * 0.25;
+  hemi.intensity = 0.18 + dayFactor * 0.85;
+
+  tmpSky.copy(SKY_NIGHT).lerp(SKY_DAWN, twilight).lerp(SKY_DAY, Math.pow(dayFactor, 0.6));
+  scene.background = tmpSky;
+  scene.fog.color = tmpSky;
+}
+updateDayNight(0);
+
+// ---------- Procedural textures ----------
+function speckle(ctx, size, colors, count, yMin, yMax) {
+  for (let i = 0; i < count; i++) {
+    ctx.fillStyle = colors[Math.floor(Math.random() * colors.length)];
+    const x = Math.floor(Math.random() * size);
+    const y = yMin + Math.floor(Math.random() * (yMax - yMin));
+    ctx.fillRect(x, y, 1, 1);
+  }
+}
+function canvasToTexture(c) {
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  return tex;
+}
+function makeCanvas(base, colors) {
+  const size = 16;
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, size, size);
+  speckle(ctx, size, colors, 55, 0, size);
+  return c;
+}
+function makeGrassSideCanvas() {
+  const size = 16;
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#8b5a2b';
+  ctx.fillRect(0, 0, size, size);
+  speckle(ctx, size, ['#7a4d24', '#96622f', '#6e4520'], 40, 4, size);
+  ctx.fillStyle = '#4caf50';
+  ctx.fillRect(0, 0, size, 4);
+  speckle(ctx, size, ['#5cbf5f', '#3d8b40'], 14, 0, 4);
+  return c;
+}
+function makeWoodCanvas() {
+  const size = 16;
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#6b4423';
+  ctx.fillRect(0, 0, size, size);
+  for (let x = 0; x < size; x += 3) {
+    ctx.fillStyle = '#5a3a1e';
+    ctx.fillRect(x, 0, 1, size);
+  }
+  speckle(ctx, size, ['#7a5330', '#553019'], 20, 0, size);
+  return c;
+}
+function makeLeavesCanvas() {
+  const size = 16;
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, size, size); // start fully transparent
+  const colors = ['#3d7a33', '#4f9142', '#2e5e27', '#356b2c'];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (Math.random() < 0.2) continue; // leave a gap — lets light/sky show through
+      ctx.fillStyle = colors[Math.floor(Math.random() * colors.length)];
+      ctx.globalAlpha = 0.55 + Math.random() * 0.35;
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  ctx.globalAlpha = 1;
+  return c;
+}
+
+const grassTopCanvas  = makeCanvas('#4caf50', ['#5cbf5f', '#3d8b40', '#468f49']);
+const grassSideCanvas = makeGrassSideCanvas();
+const dirtCanvas      = makeCanvas('#8b5a2b', ['#7a4d24', '#96622f', '#6e4520']);
+document.getElementById('blocker').style.backgroundImage = `url(${dirtCanvas.toDataURL()})`;
+const stoneCanvas     = makeCanvas('#888888', ['#787878', '#999999', '#6f6f6f']);
+const sandCanvas      = makeCanvas('#e0d190', ['#d4c37e', '#ecdfa3', '#c9b874']);
+const woodCanvas      = makeWoodCanvas();
+const leavesCanvas    = makeLeavesCanvas();
+
+const grassTopMat  = new THREE.MeshLambertMaterial({ map: canvasToTexture(grassTopCanvas) });
+const grassSideMat = new THREE.MeshLambertMaterial({ map: canvasToTexture(grassSideCanvas) });
+const dirtMat      = new THREE.MeshLambertMaterial({ map: canvasToTexture(dirtCanvas) });
+const stoneMat     = new THREE.MeshLambertMaterial({ map: canvasToTexture(stoneCanvas) });
+const sandMat      = new THREE.MeshLambertMaterial({ map: canvasToTexture(sandCanvas) });
+const woodMat      = new THREE.MeshLambertMaterial({ map: canvasToTexture(woodCanvas) });
+const leavesMat    = new THREE.MeshLambertMaterial({
+  map: canvasToTexture(leavesCanvas),
+  transparent: true,
+  opacity: 0.88,
+  depthWrite: false,
+  side: THREE.DoubleSide
+});
+
+// ---------- Block types ----------
+// Face order for box materials array: +x, -x, +y, -y, +z, -z
+const BLOCK_TYPES = [
+  { name: 'Трава',  color: 0x4caf50, materials: [grassSideMat, grassSideMat, grassTopMat, dirtMat, grassSideMat, grassSideMat], icon: grassTopCanvas.toDataURL() },
+  { name: 'Земля',  color: 0x8b5a2b, material: dirtMat, icon: dirtCanvas.toDataURL() },
+  { name: 'Камень', color: 0x888888, material: stoneMat, icon: stoneCanvas.toDataURL() },
+  { name: 'Песок',  color: 0xe0d190, material: sandMat, icon: sandCanvas.toDataURL() },
+  { name: 'Дерево', color: 0x6b4423, material: woodMat, icon: woodCanvas.toDataURL() },
+  { name: 'Листья', color: 0x3d7a33, material: leavesMat, icon: leavesCanvas.toDataURL() },
+];
+let currentType = 0;
+
+const hud = document.getElementById('hud');
+BLOCK_TYPES.forEach((b, i) => {
+  const slot = document.createElement('div');
+  slot.className = 'slot' + (i === 0 ? ' active' : '');
+  const sw = document.createElement('div');
+  sw.className = 'swatch';
+  sw.style.backgroundImage = `url(${b.icon})`;
+  slot.appendChild(sw);
+  const num = document.createElement('span');
+  num.className = 'slotNum';
+  num.textContent = i + 1;
+  slot.appendChild(num);
+  slot.addEventListener('touchstart', (e) => { e.preventDefault(); selectSlot(i); });
+  slot.addEventListener('click', () => selectSlot(i));
+  hud.appendChild(slot);
+});
+function selectSlot(i) {
+  currentType = i;
+  document.querySelectorAll('.slot').forEach((s, idx) => s.classList.toggle('active', idx === i));
+  if (typeof setHeldBlock === 'function') setHeldBlock(i);
+}
+
+// ---------- World (chunk-based) ----------
+const CHUNK_SIZE = 8;
+const RENDER_DISTANCE = 2; // chunks radius kept loaded around the player
+const COLUMN_DEPTH = 5;    // blocks generated below the surface per column
+const geometry = new THREE.BoxGeometry(1, 1, 1);
+
+const world = new Map();       // "x,y,z" -> mesh, every block currently in the scene
+const chunks = new Map();      // "cx,cz" -> { blocks: Set of world keys in this chunk }
+const chunkEdits = new Map();  // "cx,cz" -> Map(world key -> { action: 'add'|'remove', type }) — player changes, kept even after unload
+function key(x,y,z){ return x+','+y+','+z; }
+function chunkKeyOf(cx, cz) { return cx + ',' + cz; }
+function worldToChunk(x, z) { return [Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)]; }
+
+let placedCount = 0, brokenCount = 0;
+
+function recordEdit(x, y, z, action, type) {
+  const [cx, cz] = worldToChunk(x, z);
+  const ck = chunkKeyOf(cx, cz);
+  if (!chunkEdits.has(ck)) chunkEdits.set(ck, new Map());
+  chunkEdits.get(ck).set(key(x,y,z), { action, type });
+}
+
+function addBlock(x, y, z, typeIdx, isPlayerPlaced, chunkSet) {
+  const k = key(x,y,z);
+  if (world.has(k)) return;
+  const def = BLOCK_TYPES[typeIdx];
+  const mesh = new THREE.Mesh(geometry, def.materials || def.material);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  world.set(k, mesh);
+  if (chunkSet) chunkSet.add(k);
+  if (isPlayerPlaced) {
+    placedCount++;
+    document.getElementById('placed').textContent = placedCount;
+    recordEdit(x, y, z, 'add', typeIdx);
+    const [cx, cz] = worldToChunk(x, z);
+    const chunk = chunks.get(chunkKeyOf(cx, cz));
+    if (chunk) chunk.blocks.add(k);
+  }
+}
+function removeBlock(x, y, z, isPlayerAction = true) {
+  const k = key(x,y,z);
+  const mesh = world.get(k);
+  if (!mesh) return;
+  scene.remove(mesh);
+  world.delete(k);
+  if (isPlayerAction) {
+    brokenCount++;
+    document.getElementById('broken').textContent = brokenCount;
+    recordEdit(x, y, z, 'remove');
+  }
+}
+
+// ---------- Noise-based terrain generation ----------
+function hash2(x, y) {
+  let h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return h - Math.floor(h);
+}
+function smoothNoise(x, y) {
+  const x0 = Math.floor(x), y0 = Math.floor(y);
+  const xf = x - x0, yf = y - y0;
+  const n00 = hash2(x0, y0), n10 = hash2(x0 + 1, y0);
+  const n01 = hash2(x0, y0 + 1), n11 = hash2(x0 + 1, y0 + 1);
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const nx0 = n00 + (n10 - n00) * u;
+  const nx1 = n01 + (n11 - n01) * u;
+  return nx0 + (nx1 - nx0) * v;
+}
+function fractalNoise(x, y, octaves) {
+  let val = 0, amp = 0.5, freq = 1, max = 0;
+  for (let i = 0; i < octaves; i++) {
+    val += smoothNoise(x * freq, y * freq) * amp;
+    max += amp;
+    amp *= 0.5;
+    freq *= 2;
+  }
+  return val / max;
+}
+function heightAt(x, z) {
+  return Math.floor(fractalNoise(x * 0.08 + 100, z * 0.08 + 100, 4) * 9) - 3;
+}
+
+// ---------- Chunk generation / unloading ----------
+function generateChunk(cx, cz) {
+  const ck = chunkKeyOf(cx, cz);
+  if (chunks.has(ck)) return;
+  const blockSet = new Set();
+  const edits = chunkEdits.get(ck);
+  const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
+  const localTreeSpots = [];
+
+  for (let x = x0; x < x0 + CHUNK_SIZE; x++) {
+    for (let z = z0; z < z0 + CHUNK_SIZE; z++) {
+      const h = heightAt(x, z);
+      for (let y = h - COLUMN_DEPTH; y <= h; y++) {
+        let type = 0;
+        if (y < h - 2) type = 2;
+        else if (y < h) type = 1;
+        else if (h <= -1) type = 3;
+        const k = key(x,y,z);
+        const edit = edits && edits.get(k);
+        if (edit) {
+          if (edit.action === 'remove') continue;
+          if (edit.action === 'add') type = edit.type;
+        }
+        addBlock(x, y, z, type, false, blockSet);
+      }
+      if (h > -1 && hash2(x * 3.7, z * 5.3) > 0.93) {
+        localTreeSpots.push({ x, y: h, z });
+      }
+    }
+  }
+
+  localTreeSpots.forEach(t => {
+    const trunkH = 3 + Math.floor(hash2(t.x * 9.1, t.z * 2.3) * 2);
+    for (let i = 1; i <= trunkH; i++) {
+      const k = key(t.x, t.y + i, t.z);
+      const edit = edits && edits.get(k);
+      if (edit && edit.action === 'remove') continue;
+      addBlock(t.x, t.y + i, t.z, edit && edit.action === 'add' ? edit.type : 4, false, blockSet);
+    }
+    const topY = t.y + trunkH;
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const dist = Math.abs(dx) + Math.abs(dz) + Math.abs(dy);
+          if (dist <= 3 && !(dx === 0 && dz === 0 && dy <= 0)) {
+            if (hash2((t.x + dx) * 1.7 + dy, (t.z + dz) * 2.1) > 0.25) {
+              const bx = t.x + dx, by = topY + dy + 1, bz = t.z + dz;
+              const k = key(bx, by, bz);
+              const edit2 = edits && edits.get(k);
+              if (edit2 && edit2.action === 'remove') continue;
+              addBlock(bx, by, bz, edit2 && edit2.action === 'add' ? edit2.type : 5, false, blockSet);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  // re-apply any player-placed blocks in this chunk that weren't part of natural generation (e.g. placed in mid-air)
+  if (edits) {
+    edits.forEach((edit, k) => {
+      if (edit.action === 'add' && !world.has(k)) {
+        const [ex, ey, ez] = k.split(',').map(Number);
+        addBlock(ex, ey, ez, edit.type, false, blockSet);
+      }
+    });
+  }
+
+  chunks.set(ck, { blocks: blockSet });
+}
+
+function unloadChunk(cx, cz) {
+  const ck = chunkKeyOf(cx, cz);
+  const chunk = chunks.get(ck);
+  if (!chunk) return;
+  chunk.blocks.forEach(k => {
+    const mesh = world.get(k);
+    if (mesh) { scene.remove(mesh); world.delete(k); }
+  });
+  chunks.delete(ck);
+}
+
+let lastChunkX = null, lastChunkZ = null;
+function updateChunks(px, pz) {
+  const pcx = Math.floor(px / CHUNK_SIZE);
+  const pcz = Math.floor(pz / CHUNK_SIZE);
+  if (pcx === lastChunkX && pcz === lastChunkZ) return;
+  lastChunkX = pcx; lastChunkZ = pcz;
+
+  const needed = new Set();
+  for (let dx = -RENDER_DISTANCE; dx <= RENDER_DISTANCE; dx++) {
+    for (let dz = -RENDER_DISTANCE; dz <= RENDER_DISTANCE; dz++) {
+      const cx = pcx + dx, cz = pcz + dz;
+      const ck = chunkKeyOf(cx, cz);
+      needed.add(ck);
+      if (!chunks.has(ck)) generateChunk(cx, cz);
+    }
+  }
+  Array.from(chunks.keys()).forEach(ck => {
+    if (!needed.has(ck)) {
+      const [cx, cz] = ck.split(',').map(Number);
+      unloadChunk(cx, cz);
+    }
+  });
+}
+
+// generate the starting area before the player spawns
+updateChunks(0, 0);
+
+// ---------- Character model ----------
+function makeLimb(w, h, d, mat, pivotY) {
+  const pivot = new THREE.Group();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  mesh.position.y = -h / 2;
+  mesh.castShadow = true;
+  pivot.add(mesh);
+  pivot.position.y = pivotY;
+  return pivot;
+}
+function buildPlayerModel() {
+  const group = new THREE.Group();
+  const skinMat  = new THREE.MeshLambertMaterial({ color: 0xe0ac69 });
+  const shirtMat = new THREE.MeshLambertMaterial({ color: 0x3a6ea5 });
+  const pantsMat = new THREE.MeshLambertMaterial({ color: 0x33475b });
+  const hairMat  = new THREE.MeshLambertMaterial({ color: 0x4a3527 });
+
+  const legL = makeLimb(0.2, 0.75, 0.2, pantsMat, 0.75); legL.position.x = 0.13;
+  const legR = makeLimb(0.2, 0.75, 0.2, pantsMat, 0.75); legR.position.x = -0.13;
+  group.add(legL, legR);
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.75, 0.28), shirtMat);
+  body.position.y = 1.125; body.castShadow = true;
+  group.add(body);
+
+  const armL = makeLimb(0.18, 0.7, 0.18, skinMat, 1.5); armL.position.x = 0.34;
+  const armR = makeLimb(0.18, 0.7, 0.18, skinMat, 1.5); armR.position.x = -0.34;
+  group.add(armL, armR);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), skinMat);
+  head.position.y = 1.75; head.castShadow = true;
+  group.add(head);
+  const hair = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.16, 0.52), hairMat);
+  hair.position.y = 2.08; hair.castShadow = true;
+  group.add(hair);
+
+  group.visible = false;
+  scene.add(group);
+  return { group, legL, legR, armL, armR };
+}
+const playerModel = buildPlayerModel();
+let walkCycle = 0;
+
+// ---------- First-person held item (arm + block) ----------
+scene.add(camera); // camera must be in the scene graph for its children to render
+const heldItemGroup = new THREE.Group();
+camera.add(heldItemGroup);
+
+const armMat = new THREE.MeshLambertMaterial({ color: 0xe0ac69, depthTest: false });
+const armMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.55, 0.22), armMat);
+armMesh.position.set(0.5, -0.55, -0.85);
+armMesh.rotation.set(0.35, -0.15, 0.55);
+armMesh.renderOrder = 999;
+heldItemGroup.add(armMesh);
+
+function pickHeldMaterial(i) {
+  const def = BLOCK_TYPES[i];
+  return def.materials ? def.materials[2] : def.material; // top face if available
+}
+let heldBlockMesh = null;
+function setHeldBlock(i) {
+  if (heldBlockMesh) {
+    heldItemGroup.remove(heldBlockMesh);
+    heldBlockMesh.material.dispose();
+    heldBlockMesh.geometry.dispose();
+  }
+  const mat = pickHeldMaterial(i).clone();
+  mat.depthTest = false;
+  heldBlockMesh = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.26), mat);
+  heldBlockMesh.position.set(0.58, -0.32, -1.05);
+  heldBlockMesh.rotation.set(0.4, 0.5, 0.15);
+  heldBlockMesh.renderOrder = 999;
+  heldItemGroup.add(heldBlockMesh);
+}
+setHeldBlock(0);
+
+// ---------- Player state ----------
+let thirdPerson = false;
+const playerPos = new THREE.Vector3(0, heightAt(0,0) + 4, 8); // eye/camera-height position
+camera.position.copy(playerPos);
+let yaw = 0, pitch = 0;
+camera.rotation.order = 'YXZ';
+
+const velocity = new THREE.Vector3();
+let onGround = false;
+const GRAVITY = -0.012;
+const JUMP_SPEED = 0.19;
+const MOVE_SPEED = 0.08;
+const PLAYER_HEIGHT = 1.7;
+
+function isSolid(x, y, z) {
+  return world.has(key(Math.round(x), Math.round(y), Math.round(z)));
+}
+
+// ---------- Camera view toggle ----------
+const viewBtn = document.getElementById('viewBtn');
+viewBtn.addEventListener('touchstart', (e) => { e.preventDefault(); toggleView(); });
+viewBtn.addEventListener('click', toggleView);
+function toggleView() {
+  thirdPerson = !thirdPerson;
+  playerModel.group.visible = thirdPerson;
+  heldItemGroup.visible = !thirdPerson;
+}
+
+// ---------- Touch: virtual joystick (movement) ----------
+const joyZone = document.getElementById('joyZone');
+const joyBase = document.getElementById('joyBase');
+const joyStick = document.getElementById('joyStick');
+let joyTouchId = null, joyCenter = {x:0,y:0}, joyVec = {x:0,y:0};
+const JOY_RADIUS = 50;
+
+joyZone.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  if (joyTouchId !== null) return;
+  const t = e.changedTouches[0];
+  joyTouchId = t.identifier;
+  joyCenter = { x: t.clientX, y: t.clientY };
+  joyBase.style.left = (joyCenter.x - 50) + 'px';
+  joyBase.style.top = (joyCenter.y - 50) + 'px';
+  joyBase.style.display = 'block';
+  joyStick.style.display = 'block';
+  updateStick(t.clientX, t.clientY);
+});
+joyZone.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyTouchId) updateStick(t.clientX, t.clientY);
+  }
+});
+function endJoy(e) {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyTouchId) {
+      joyTouchId = null;
+      joyVec = {x:0,y:0};
+      joyBase.style.display = 'none';
+      joyStick.style.display = 'none';
+    }
+  }
+}
+joyZone.addEventListener('touchend', endJoy);
+joyZone.addEventListener('touchcancel', endJoy);
+
+function updateStick(cx, cy) {
+  let dx = cx - joyCenter.x, dy = cy - joyCenter.y;
+  const dist = Math.min(Math.hypot(dx, dy), JOY_RADIUS);
+  const ang = Math.atan2(dy, dx);
+  const sx = Math.cos(ang) * dist, sy = Math.sin(ang) * dist;
+  joyStick.style.left = (joyCenter.x + sx - 23) + 'px';
+  joyStick.style.top = (joyCenter.y + sy - 23) + 'px';
+  joyVec = { x: sx / JOY_RADIUS, y: sy / JOY_RADIUS };
+}
+
+// ---------- Touch: look zone (drag to rotate camera) ----------
+const lookZone = document.getElementById('lookZone');
+let lookTouchId = null, lastLook = {x:0,y:0};
+
+lookZone.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  if (lookTouchId !== null) return;
+  const t = e.changedTouches[0];
+  lookTouchId = t.identifier;
+  lastLook = { x: t.clientX, y: t.clientY };
+});
+lookZone.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === lookTouchId) {
+      const dx = t.clientX - lastLook.x, dy = t.clientY - lastLook.y;
+      yaw -= dx * 0.0045;
+      pitch -= dy * 0.0045;
+      pitch = Math.max(-Math.PI/2 + 0.01, Math.min(Math.PI/2 - 0.01, pitch));
+      lastLook = { x: t.clientX, y: t.clientY };
+    }
+  }
+});
+function endLook(e) {
+  for (const t of e.changedTouches) if (t.identifier === lookTouchId) lookTouchId = null;
+}
+lookZone.addEventListener('touchend', endLook);
+lookZone.addEventListener('touchcancel', endLook);
+
+// ---------- Jump button ----------
+let jumpPressed = false;
+const jumpBtn = document.getElementById('jumpBtn');
+jumpBtn.addEventListener('touchstart', (e) => { e.preventDefault(); jumpPressed = true; });
+jumpBtn.addEventListener('touchend', (e) => { e.preventDefault(); jumpPressed = false; });
+
+// ---------- Break / Place buttons ----------
+const raycaster = new THREE.Raycaster();
+raycaster.far = 8;
+function getTargetedBlock() {
+  raycaster.set(camera.position, new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion));
+  const intersects = raycaster.intersectObjects(Array.from(world.values()));
+  if (intersects.length === 0) return null;
+  return intersects[0];
+}
+document.getElementById('breakBtn').addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  const hit = getTargetedBlock();
+  if (!hit) return;
+  const p = hit.object.position;
+  removeBlock(p.x, p.y, p.z);
+});
+document.getElementById('placeBtn').addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  const hit = getTargetedBlock();
+  if (!hit) return;
+  const p = hit.object.position;
+  const n = hit.face.normal;
+  addBlock(p.x + n.x, p.y + n.y, p.z + n.z, currentType, true);
+});
+
+// ---------- Start ----------
+let paused = false;
+document.getElementById('startBtn').addEventListener('click', () => {
+  document.getElementById('blocker').classList.add('hidden');
+  document.getElementById('pauseMenu').classList.add('hidden');
+  paused = false;
+});
+
+// ---------- Pause menu ----------
+const pauseBtn = document.getElementById('pauseBtn');
+const pauseMenu = document.getElementById('pauseMenu');
+function openPause() {
+  if (document.getElementById('blocker').classList.contains('hidden') === false) return; // not started yet
+  paused = true;
+  pauseMenu.classList.remove('hidden');
+}
+pauseBtn.addEventListener('touchstart', (e) => { e.preventDefault(); openPause(); });
+pauseBtn.addEventListener('click', openPause);
+
+document.getElementById('resumeBtn').addEventListener('click', () => {
+  pauseMenu.classList.add('hidden');
+  paused = false;
+});
+document.getElementById('exitBtn').addEventListener('click', () => {
+  pauseMenu.classList.add('hidden');
+  document.getElementById('blocker').classList.remove('hidden');
+  paused = true; // stays paused until "Играть" is pressed again
+});
+
+// ---------- Update loop ----------
+const camRay = new THREE.Raycaster();
+const forwardTmp = new THREE.Vector3();
+const eulerTmp = new THREE.Euler();
+
+function updatePlayer() {
+  const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(-1);
+  const right = new THREE.Vector3(Math.sin(yaw + Math.PI/2), 0, Math.cos(yaw + Math.PI/2));
+
+  let move = new THREE.Vector3();
+  move.add(forward.clone().multiplyScalar(-joyVec.y));
+  move.add(right.clone().multiplyScalar(joyVec.x));
+  if (move.lengthSq() > 1) move.normalize();
+  move.multiplyScalar(MOVE_SPEED);
+  const moving = move.lengthSq() > 0.0001;
+
+  const feetLevel = Math.round(playerPos.y - PLAYER_HEIGHT);
+  const nextX = playerPos.x + move.x;
+  const nextZ = playerPos.z + move.z;
+  if (!isSolid(nextX, feetLevel, playerPos.z) && !isSolid(nextX, feetLevel + 1, playerPos.z)) playerPos.x = nextX;
+  if (!isSolid(playerPos.x, feetLevel, nextZ) && !isSolid(playerPos.x, feetLevel + 1, nextZ)) playerPos.z = nextZ;
+
+  // vertical (single consistent feet-based model to avoid jitter)
+  if (jumpPressed && onGround) {
+    velocity.y = JUMP_SPEED;
+    onGround = false;
+  }
+  velocity.y += GRAVITY;
+  velocity.y = Math.max(velocity.y, -0.4);
+
+  let feetY = playerPos.y - PLAYER_HEIGHT + velocity.y;
+  const blockBelow = Math.round(feetY - 0.5);
+  if (velocity.y <= 0 && isSolid(playerPos.x, blockBelow, playerPos.z)) {
+    feetY = blockBelow + 0.5;
+    velocity.y = 0;
+    onGround = true;
+  } else {
+    onGround = false;
+  }
+  playerPos.y = feetY + PLAYER_HEIGHT;
+
+  // walk animation
+  if (moving) walkCycle += 0.3; else walkCycle *= 0.85;
+  const swing = Math.sin(walkCycle) * (moving ? 0.6 : 0);
+  playerModel.legL.rotation.x = swing;
+  playerModel.legR.rotation.x = -swing;
+  playerModel.armL.rotation.x = -swing;
+  playerModel.armR.rotation.x = swing;
+  heldItemGroup.position.y = Math.abs(Math.sin(walkCycle)) * 0.04 * (moving ? 1 : 0);
+  heldItemGroup.position.x = Math.sin(walkCycle) * 0.015 * (moving ? 1 : 0);
+
+  // position the character model at the player's feet, facing the look direction
+  playerModel.group.position.set(playerPos.x, playerPos.y - PLAYER_HEIGHT, playerPos.z);
+  playerModel.group.rotation.y = yaw;
+
+  eulerTmp.set(pitch, yaw, 0, 'YXZ');
+  forwardTmp.set(0, 0, -1).applyEuler(eulerTmp);
+
+  if (thirdPerson) {
+    const camDistance = 5;
+    const pivot = new THREE.Vector3(playerPos.x, playerPos.y - 0.3, playerPos.z);
+    camRay.set(pivot, forwardTmp.clone().multiplyScalar(-1));
+    camRay.far = camDistance + 1;
+    const hits = camRay.intersectObjects(Array.from(world.values()));
+    let dist = camDistance;
+    if (hits.length && hits[0].distance < camDistance) dist = Math.max(1, hits[0].distance - 0.3);
+    camera.position.copy(pivot).addScaledVector(forwardTmp, -dist);
+    camera.position.y += 0.3;
+    camera.lookAt(pivot.x, pivot.y + 0.5, pivot.z);
+  } else {
+    camera.position.copy(playerPos);
+    camera.rotation.y = yaw;
+    camera.rotation.x = pitch;
+  }
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+function animate() {
+  requestAnimationFrame(animate);
+  if (!paused) {
+    const delta = clock.getDelta();
+    updateDayNight(delta);
+    updatePlayer();
+    updateChunks(playerPos.x, playerPos.z);
+  } else {
+    clock.getDelta(); // keep the clock from accumulating a huge delta while paused
+  }
+  renderer.render(scene, camera);
+}
+animate();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('service-worker.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
